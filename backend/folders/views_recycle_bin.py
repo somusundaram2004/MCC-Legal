@@ -22,9 +22,11 @@ class IsAdminOrSuperAdmin(permissions.BasePermission):
     def has_permission(self, request, view):
         if not (request.user and request.user.is_authenticated):
             return False
-        if getattr(request.user, 'is_superuser', False):
+        if getattr(request.user, 'is_superuser', False) or getattr(request.user, 'is_staff', False):
             return True
-        return bool(request.user.role and request.user.role.name in ["Super Admin", "Admin"])
+        role_name = getattr(getattr(request.user, 'role', None), 'name', '') or ''
+        clean_role = role_name.strip().lower()
+        return clean_role in ["super admin", "admin", "superadmin", "administrator"] or "admin" in clean_role
 
 
 def calculate_retention_cutoff(retention_period):

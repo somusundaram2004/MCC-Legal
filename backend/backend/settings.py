@@ -292,6 +292,7 @@ if DEBUG:
 else:
     CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOW_CREDENTIALS = True
+CORS_EXPOSE_HEADERS = ['Content-Disposition']
 
 # Django Security Settings
 SECURE_BROWSER_XSS_FILTER = True

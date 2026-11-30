@@ -624,7 +624,6 @@ export default function Header({ onOpenSearch, notifications = [], unreadCount =
               { label: 'Home', anchor: '#home', icon: <HomeIcon fontSize="small" /> },
               { label: 'Statistics', anchor: '#statistics', icon: <BarChartIcon fontSize="small" /> },
               { label: 'Services', anchor: '#services', icon: <AppsIcon fontSize="small" /> },
-              { label: 'References', anchor: '#references', icon: <MenuBookIcon fontSize="small" /> },
               { label: 'Contact Us', anchor: '#contact-us', icon: <ContactSupportIcon fontSize="small" /> },
             ].map((item) => (
               <ListItemButton
@@ -666,7 +665,7 @@ export default function Header({ onOpenSearch, notifications = [], unreadCount =
           <List dense sx={{ mb: 2 }}>
             {servicesList.map((svc) => (
               <ListItemButton
-                key={svc.id}
+                key={svc.path || svc.title || svc.id}
                 onClick={() => handleNavigateModule(svc.path)}
                 sx={{
                   borderRadius: '10px',

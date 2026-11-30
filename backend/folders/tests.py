@@ -330,5 +330,74 @@ class FolderSyncAPITests(APITestCase):
         self.assertIn("SearchActiveFile.pdf", file_names)
         self.assertNotIn("SearchDeletedFile.pdf", file_names)
 
+    def test_export_preview_endpoint(self):
+        from files.models import File
+        folder = Folder.objects.create(name="ExportTestFolder", created_by=self.user, is_deleted=False)
+        File.objects.create(name="ExportTestDoc.txt", folder=folder, size=50, file_type="txt", uploaded_by=self.user, is_deleted=False)
+
+        self.client.force_authenticate(user=self.user)
+        # Test folder preview
+        res = self.client.post('/api/import-export/export/preview/', {
+            'target_type': 'folder',
+            'target_id': f'folder_{folder.id}'
+        })
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data.get('total_folders'), 1)
+        self.assertEqual(res.data.get('total_files'), 1)
+
+        # Test root preview
+        res_root = self.client.post('/api/import-export/export/preview/', {
+            'target_type': 'root',
+            'target_id': 'root'
+        })
+        self.assertEqual(res_root.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(res_root.data.get('total_folders'), 1)
+
+    def test_export_download_endpoints(self):
+        import zipfile
+        import io
+        from files.models import File
+        from django.core.files.base import ContentFile
+
+        folder = Folder.objects.create(name="ZipExportFolder", created_by=self.user, is_deleted=False)
+        test_file = File(name="downloadable.txt", folder=folder, size=15, file_type="text/plain", uploaded_by=self.user, is_deleted=False)
+        test_file.file_field.save("downloadable.txt", ContentFile(b"Local file data"), save=True)
+
+        self.client.force_authenticate(user=self.user)
+
+        # 1. Test single file download
+        res_file = self.client.post('/api/import-export/export/download/', {
+            'target_type': 'file',
+            'target_id': f'file_{test_file.id}'
+        })
+        self.assertEqual(res_file.status_code, status.HTTP_200_OK)
+        self.assertIn('attachment', res_file.get('Content-Disposition', ''))
+        self.assertEqual(res_file.content, b"Local file data")
+
+        # 2. Test folder ZIP download
+        res_zip = self.client.post('/api/import-export/export/download/', {
+            'target_type': 'folder',
+            'target_id': f'folder_{folder.id}'
+        })
+        self.assertEqual(res_zip.status_code, status.HTTP_200_OK)
+        self.assertIn('application/zip', res_zip.get('Content-Type', ''))
+        
+        # Verify valid zip
+        zf = zipfile.ZipFile(io.BytesIO(res_zip.content))
+        names = zf.namelist()
+        self.assertTrue(any("downloadable.txt" in n for n in names))
+
+    def test_admin_role_can_access_import_export(self):
+        from roles.models import Role
+        admin_role, _ = Role.objects.get_or_create(name="Admin", defaults={'description': 'Administrator'})
+        self.other_user.role = admin_role
+        self.other_user.save()
+
+        self.client.force_authenticate(user=self.other_user)
+        res_tree = self.client.get('/api/import-export/tree/')
+        self.assertEqual(res_tree.status_code, status.HTTP_200_OK)
+        self.assertIn('root', res_tree.data)
+
+
 
 

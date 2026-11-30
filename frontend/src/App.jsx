@@ -218,7 +218,7 @@ function App() {
                     <Route
                       path="/import-export"
                       element={
-                        <ProtectedRoute requiredPermission="manage_users">
+                        <ProtectedRoute blockUserRole>
                           <Layout><ImportExportPage /></Layout>
                         </ProtectedRoute>
                       }

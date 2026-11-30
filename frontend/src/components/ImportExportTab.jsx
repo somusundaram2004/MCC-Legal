@@ -221,17 +221,15 @@ const ImportExportTab = () => {
       const res = await api.get('/api/import-export/tree/');
       setTreeData(res.data.root);
       setModulesList(res.data.modules || []);
-      // Default selection to Root
-      if (!selectedExportNode) {
-        setSelectedExportNode(res.data.root);
-      }
+      // Default selection to Root if nothing selected yet
+      setSelectedExportNode((prev) => prev || res.data.root);
     } catch (err) {
       console.error("Failed to load hierarchy tree:", err);
       setTreeError("Failed to fetch system folder hierarchy.");
     } finally {
       setTreeLoading(false);
     }
-  }, [selectedExportNode]);
+  }, []);
 
   useEffect(() => {
     fetchTree();
@@ -285,15 +283,16 @@ const ImportExportTab = () => {
 
       // Extract filename from header if present
       let fileName = `${selectedExportNode.name.replace(/\s+/g, '_')}_Export`;
-      const disposition = response.headers['content-disposition'];
+      const disposition = response.headers?.['content-disposition'] || response.headers?.['Content-Disposition'];
       if (disposition && disposition.includes('filename=')) {
-        fileName = disposition.split('filename=')[1].replace(/"/g, '');
+        fileName = disposition.split('filename=')[1].replace(/["']/g, '').trim();
       } else if (selectedExportNode.item_type !== 'file') {
         fileName += '.zip';
       }
 
       // Trigger browser download
-      const blob = new Blob([response.data], { type: response.headers['content-type'] });
+      const contentType = response.headers?.['content-type'] || response.headers?.['Content-Type'] || 'application/octet-stream';
+      const blob = new Blob([response.data], { type: contentType });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -307,7 +306,17 @@ const ImportExportTab = () => {
       setExportModalOpen(false);
     } catch (err) {
       console.error("Export error:", err);
-      showCustomToast("Export download failed. Please check server logs.", "error");
+      let errorMsg = "Export download failed. Please check server logs.";
+      if (err?.response?.data instanceof Blob) {
+        try {
+          const text = await err.response.data.text();
+          const json = JSON.parse(text);
+          if (json.detail) errorMsg = json.detail;
+        } catch (_) {}
+      } else if (err?.response?.data?.detail) {
+        errorMsg = err.response.data.detail;
+      }
+      showCustomToast(errorMsg, "error");
     } finally {
       setExporting(false);
     }
@@ -621,7 +630,7 @@ const ImportExportTab = () => {
       <Grid container spacing={3.5}>
 
         {/* ══════════════════ 1. EXPORT SECTION ══════════════════ */}
-        <Grid xs={12} md={6}>
+        <Grid size={{ xs: 12, md: 6 }}>
           <Card
             variant="outlined"
             sx={{
@@ -704,7 +713,7 @@ const ImportExportTab = () => {
                 </Box>
 
                 <Grid container spacing={1.5}>
-                  <Grid xs={12} sm={6}>
+                  <Grid size={{ xs: 12, sm: 6 }}>
                     <Button
                       fullWidth
                       variant="contained"
@@ -735,7 +744,7 @@ const ImportExportTab = () => {
                       {exporting ? 'Preparing...' : 'Download ZIP Package'}
                     </Button>
                   </Grid>
-                  <Grid xs={12} sm={6}>
+                  <Grid size={{ xs: 12, sm: 6 }}>
                     <Button
                       fullWidth
                       variant="contained"
@@ -772,7 +781,7 @@ const ImportExportTab = () => {
         </Grid>
 
         {/* ══════════════════ 2. IMPORT SECTION ══════════════════ */}
-        <Grid xs={12} md={6}>
+        <Grid size={{ xs: 12, md: 6 }}>
           <Card
             variant="outlined"
             sx={{
@@ -850,7 +859,7 @@ const ImportExportTab = () => {
                   Duplicate Resolution Strategy
                 </Typography>
                 <Grid container spacing={2}>
-                  <Grid xs={6}>
+                  <Grid size={{ xs: 12, sm: 6 }}>
                     <Typography variant="caption" sx={{ fontWeight: 700, color: isDark ? '#94A3B8' : '#64748B', display: 'block', mb: 0.5 }}>
                       File Conflict:
                     </Typography>
@@ -866,7 +875,7 @@ const ImportExportTab = () => {
                       <MenuItem value="skip">Skip Duplicate</MenuItem>
                     </Select>
                   </Grid>
-                  <Grid xs={6}>
+                  <Grid size={{ xs: 12, sm: 6 }}>
                     <Typography variant="caption" sx={{ fontWeight: 700, color: isDark ? '#94A3B8' : '#64748B', display: 'block', mb: 0.5 }}>
                       Folder Conflict:
                     </Typography>
@@ -882,7 +891,7 @@ const ImportExportTab = () => {
                       <MenuItem value="skip">Skip Folder</MenuItem>
                     </Select>
                   </Grid>
-                  <Grid xs={12}>
+                  <Grid size={12}>
                     <Typography variant="caption" sx={{ fontWeight: 700, color: isDark ? '#94A3B8' : '#64748B', display: 'block', mb: 0.5 }}>
                       Folder Color / Status:
                     </Typography>
@@ -1076,19 +1085,19 @@ const ImportExportTab = () => {
                 </Typography>
 
                 <Grid container spacing={2}>
-                  <Grid xs={6}>
+                  <Grid size={{ xs: 12, sm: 6 }}>
                     <Typography variant="caption" color="text.secondary">Export Format:</Typography>
                     <Typography variant="body2" sx={{ fontWeight: 800 }}>{exportPreview.export_format}</Typography>
                   </Grid>
-                  <Grid xs={6}>
+                  <Grid size={{ xs: 12, sm: 6 }}>
                     <Typography variant="caption" color="text.secondary">Estimated Size:</Typography>
                     <Typography variant="body2" sx={{ fontWeight: 800 }}>{formatBytes(exportPreview.total_size)}</Typography>
                   </Grid>
-                  <Grid xs={6}>
+                  <Grid size={{ xs: 12, sm: 6 }}>
                     <Typography variant="caption" color="text.secondary">Total Folders:</Typography>
                     <Typography variant="body2" sx={{ fontWeight: 800 }}>{exportPreview.total_folders}</Typography>
                   </Grid>
-                  <Grid xs={6}>
+                  <Grid size={{ xs: 12, sm: 6 }}>
                     <Typography variant="caption" color="text.secondary">Total Files:</Typography>
                     <Typography variant="body2" sx={{ fontWeight: 800 }}>{exportPreview.total_files}</Typography>
                   </Grid>
@@ -1140,19 +1149,19 @@ const ImportExportTab = () => {
                 </Typography>
 
                 <Grid container spacing={2} sx={{ mb: 2 }}>
-                  <Grid xs={6}>
+                  <Grid size={{ xs: 12, sm: 6 }}>
                     <Typography variant="caption" color="text.secondary">Import File Name:</Typography>
                     <Typography variant="body2" sx={{ fontWeight: 800 }} noWrap>{importPreviewData.filename}</Typography>
                   </Grid>
-                  <Grid xs={6}>
+                  <Grid size={{ xs: 12, sm: 6 }}>
                     <Typography variant="caption" color="text.secondary">Package Type:</Typography>
                     <Typography variant="body2" sx={{ fontWeight: 800 }}>{importPreviewData.is_zip ? 'ZIP Archive Tree' : 'Single File'}</Typography>
                   </Grid>
-                  <Grid xs={6}>
+                  <Grid size={{ xs: 12, sm: 6 }}>
                     <Typography variant="caption" color="text.secondary">Folders to Create:</Typography>
                     <Typography variant="body2" sx={{ fontWeight: 800, color: '#10B981' }}>{importPreviewData.total_folders}</Typography>
                   </Grid>
-                  <Grid xs={6}>
+                  <Grid size={{ xs: 12, sm: 6 }}>
                     <Typography variant="caption" color="text.secondary">Files to Upload:</Typography>
                     <Typography variant="body2" sx={{ fontWeight: 800, color: '#10B981' }}>{importPreviewData.total_files}</Typography>
                   </Grid>

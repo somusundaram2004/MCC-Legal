@@ -14,10 +14,18 @@ import DescriptionIcon from '@mui/icons-material/Description';
 import ShareIcon from '@mui/icons-material/Share';
 import NotificationsIcon from '@mui/icons-material/Notifications';
 import PersonIcon from '@mui/icons-material/Person';
+import GavelIcon from '@mui/icons-material/Gavel';
+import PolicyIcon from '@mui/icons-material/Policy';
+import ReportProblemIcon from '@mui/icons-material/ReportProblem';
+import TrendingDownIcon from '@mui/icons-material/TrendingDown';
 import { useNavigate } from 'react-router-dom';
 
 const resolveServiceIcon = (iconName) => {
   switch (iconName) {
+    case 'Gavel': return <GavelIcon />;
+    case 'Policy': return <PolicyIcon />;
+    case 'ReportProblem': return <ReportProblemIcon />;
+    case 'TrendingDown': return <TrendingDownIcon />;
     case 'ManageAccounts': return <ManageAccountsIcon />;
     case 'Settings': return <SettingsIcon />;
     case 'ImportExport': return <ImportExportIcon />;

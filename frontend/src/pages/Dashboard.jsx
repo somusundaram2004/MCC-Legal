@@ -18,7 +18,6 @@ import HeroSlider from '../components/HeroSlider';
 import AlertBanner from '../components/AlertBanner';
 import StatTile from '../components/StatTile';
 import ServicesGrid from '../components/ServicesGrid';
-import ReferencesSection from '../components/ReferenceCard';
 
 /**
  * System Audit Trail & Recent Activity Component (Role-Scoped)
@@ -325,9 +324,6 @@ export default function Dashboard() {
 
       {/* 5. System Audit Trail & Recent Activity (Role-Scoped Table) */}
       <AuditTrailTable activities={activities} role={role} />
-
-      {/* 6. References Section (4 Downloadable PDF Cards) */}
-      <ReferencesSection />
     </Box>
   );
 }

@@ -238,7 +238,7 @@ export default function Layout({ children }) {
                 </Box>
                 {allowedServices.map((svc) => (
                   <MenuItem
-                    key={svc.id}
+                    key={svc.path || svc.title || svc.id}
                     onClick={() => {
                       setModuleMenuAnchor(null);
                       navigate(svc.path);

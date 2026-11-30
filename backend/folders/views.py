@@ -1269,7 +1269,11 @@ class FolderViewSet(viewsets.ModelViewSet):
                     )
 
         files = request.FILES.getlist('files')
-        relative_paths = request.POST.getlist('relative_paths')
+        relative_paths = (
+            request.data.getlist('relative_paths')
+            if hasattr(request.data, 'getlist')
+            else None
+        ) or request.POST.getlist('relative_paths') or []
         folder_status = request.data.get('folder_status', 'auto')
 
         if not files or not relative_paths or len(files) != len(relative_paths):

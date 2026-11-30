@@ -19,6 +19,9 @@ import BusinessCenterIcon from '@mui/icons-material/BusinessCenter';
 import PeopleIcon from '@mui/icons-material/People';
 import SecurityIcon from '@mui/icons-material/Security';
 import AssignmentIcon from '@mui/icons-material/Assignment';
+import PolicyIcon from '@mui/icons-material/Policy';
+import ReportProblemIcon from '@mui/icons-material/ReportProblem';
+import TrendingDownIcon from '@mui/icons-material/TrendingDown';
 import CloudIcon from '@mui/icons-material/Cloud';
 import GridViewIcon from '@mui/icons-material/GridView';
 import ViewListIcon from '@mui/icons-material/ViewList';
@@ -37,6 +40,9 @@ import { getDynamicFolderColor, getDynamicFolderLabel } from '../utils/folderSta
 const getModuleIcon = (iconName) => {
   switch (iconName) {
     case 'Gavel': return <GavelIcon />;
+    case 'Policy': return <PolicyIcon />;
+    case 'ReportProblem': return <ReportProblemIcon />;
+    case 'TrendingDown': return <TrendingDownIcon />;
     case 'School': return <SchoolIcon />;
     case 'Science': return <ScienceIcon />;
     case 'BusinessCenter': return <BusinessCenterIcon />;

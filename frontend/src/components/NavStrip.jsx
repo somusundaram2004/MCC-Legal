@@ -11,7 +11,6 @@ const NAV_ITEMS = [
   { label: 'Home', anchor: '#home', icon: <HomeIcon sx={{ fontSize: 16 }} /> },
   { label: 'Statistics', anchor: '#statistics', icon: <BarChartIcon sx={{ fontSize: 16 }} /> },
   { label: 'Services', anchor: '#services', icon: <AppsIcon sx={{ fontSize: 16 }} /> },
-  { label: 'References', anchor: '#references', icon: <MenuBookIcon sx={{ fontSize: 16 }} /> },
   { label: 'Contact Us', anchor: '#contact-us', icon: <ContactSupportIcon sx={{ fontSize: 16 }} /> },
 ];
 

@@ -7,6 +7,7 @@ import shutil
 import tempfile
 import logging
 import posixpath
+import mimetypes
 from datetime import datetime
 
 from rest_framework.views import APIView
@@ -421,23 +422,28 @@ class ExportDownloadView(APIView):
                 fi = File.objects.get(id=int(file_id), is_deleted=False)
                 file_bytes = None
                 
-                # Fetch content from Google Drive
-                if fi.google_file_id and not fi.google_file_id.startswith('drive_file_'):
+                # 1. Try local storage first (fastest and most reliable)
+                if fi.file_field:
+                    try:
+                        if hasattr(fi.file_field, 'storage') and fi.file_field.storage.exists(fi.file_field.name):
+                            fi.file_field.open('rb')
+                            file_bytes = fi.file_field.read()
+                            fi.file_field.close()
+                    except Exception as e:
+                        logger.warning(f"Error reading local file fallback for '{fi.name}': {e}")
+
+                # 2. Fetch content from Google Drive if not local
+                if not file_bytes and fi.google_file_id and not fi.google_file_id.startswith('drive_file_'):
                     try:
                         file_bytes = drive_service.download_file(fi.google_file_id)
                     except Exception as e:
                         logger.error(f"Error fetching file from Drive: {e}")
-                
-                if not file_bytes and fi.file_field:
-                    try:
-                        file_bytes = fi.file_field.read()
-                    except Exception as e:
-                        logger.error(f"Error reading local file fallback: {e}")
 
                 if not file_bytes:
-                    return Response({'detail': f'Could not retrieve content for file "{fi.name}" from Google Drive.'}, status=status.HTTP_404_NOT_FOUND)
+                    return Response({'detail': f'Could not retrieve content for file "{fi.name}" from Google Drive or local storage.'}, status=status.HTTP_404_NOT_FOUND)
 
-                mime_type = fi.file_type or fi.mime_type or 'application/octet-stream'
+                import mimetypes
+                mime_type = fi.mime_type or mimetypes.guess_type(fi.name)[0] or 'application/octet-stream'
                 response = HttpResponse(file_bytes, content_type=mime_type)
                 clean_name = sanitize_filename(fi.name)
                 response['Content-Disposition'] = f'attachment; filename="{clean_name}"'
@@ -454,23 +460,35 @@ class ExportDownloadView(APIView):
 
             def add_file_to_zip(fi, rel_path):
                 file_bytes = None
-                if fi.google_file_id and not fi.google_file_id.startswith('drive_file_'):
+                # 1. Try local storage first
+                if fi.file_field:
+                    try:
+                        if hasattr(fi.file_field, 'storage') and fi.file_field.storage.exists(fi.file_field.name):
+                            fi.file_field.open('rb')
+                            file_bytes = fi.file_field.read()
+                            fi.file_field.close()
+                    except Exception as err:
+                        logger.warning(f"Failed to read local fallback for '{fi.name}': {err}")
+
+                # 2. Download from Drive if not on local disk
+                if not file_bytes and fi.google_file_id and not fi.google_file_id.startswith('drive_file_'):
                     try:
                         file_bytes = drive_service.download_file(fi.google_file_id)
                     except Exception as err:
                         logger.warning(f"Failed to download '{fi.name}' from Drive during zip export: {err}")
 
-                if not file_bytes and fi.file_field:
-                    try:
-                        file_bytes = fi.file_field.read()
-                    except Exception as err:
-                        logger.warning(f"Failed to read local fallback for '{fi.name}': {err}")
-
                 if file_bytes:
                     zip_file.writestr(rel_path, file_bytes)
+                else:
+                    link_info = fi.web_view_link or (f"https://drive.google.com/open?id={fi.google_file_id}" if fi.google_file_id else "Unavailable")
+                    stub_content = f"Document: {fi.name}\nGoogle Drive Link: {link_info}\nStatus: Cloud Referenced\n"
+                    zip_file.writestr(f"{rel_path}.link.txt", stub_content.encode('utf-8'))
 
             def add_folder_to_zip(folder, current_path):
                 folder_path = os.path.join(current_path, sanitize_filename(folder.name)).replace("\\", "/")
+                # Ensure folder entry exists in zip
+                zip_file.writestr(f"{folder_path}/", b'')
+
                 # Add subfolders recursively
                 sub_folders = Folder.objects.filter(parent=folder, is_deleted=False)
                 for sf in sub_folders:
@@ -494,22 +512,29 @@ class ExportDownloadView(APIView):
             elif target_type == 'module':
                 module_title, root_folders = resolve_module_target(target_id)
                 zip_name = f"{sanitize_filename(module_title)}_Module_Export.zip"
+                clean_id = str(target_id).replace('module_', '')
+                if clean_id in ('mou', 'mou_repository'):
+                    mou_sys = Folder.objects.filter(name='MOU Repository', parent=None, is_deleted=False).first()
+                    if mou_sys:
+                        direct_files = File.objects.filter(folder=mou_sys, is_deleted=False)
+                        for df in direct_files:
+                            add_file_to_zip(df, os.path.join(sanitize_filename(module_title), sanitize_filename(df.name)).replace("\\", "/"))
                 for rf in root_folders:
                     add_folder_to_zip(rf, sanitize_filename(module_title))
 
             elif target_type == 'root':
                 zip_name = "Application_Root_Export.zip"
-                # Add MOU Repository
-                mou_title, mou_folders = resolve_module_target('mou_repository')
-                for rf in mou_folders:
-                    add_folder_to_zip(rf, sanitize_filename(mou_title))
-                
-                # Add Custom Dynamic Modules
-                custom_pages = CustomDynamicPage.objects.filter(is_published=True, is_enabled=True)
-                for cp in custom_pages:
-                    _, cp_folders = resolve_module_target(f"module_custom_{cp.id}")
-                    for rf in cp_folders:
-                        add_folder_to_zip(rf, sanitize_filename(cp.title))
+                # Export all top-level folders
+                top_folders = Folder.objects.filter(parent=None, is_deleted=False)
+                for tf in top_folders:
+                    add_folder_to_zip(tf, "")
+                # Export any root files
+                root_files = File.objects.filter(folder__isnull=True, is_deleted=False)
+                for rf in root_files:
+                    add_file_to_zip(rf, sanitize_filename(rf.name))
+
+            if len(zip_file.namelist()) == 0:
+                zip_file.writestr("README.txt", b"MCC Legal Repository Export: Selected target contains no files.")
 
         zip_buffer.seek(0)
         response = HttpResponse(zip_buffer.getvalue(), content_type='application/zip')
@@ -692,7 +717,11 @@ class ImportPreviewView(APIView):
                 return Response({'detail': f'Google Drive scan failed: {str(e)}'}, status=status.HTTP_400_BAD_REQUEST)
 
         uploaded_files = request.FILES.getlist('files') or request.FILES.getlist('file')
-        relative_paths = request.POST.getlist('relative_paths')
+        relative_paths = (
+            request.data.getlist('relative_paths')
+            if hasattr(request.data, 'getlist')
+            else None
+        ) or request.POST.getlist('relative_paths') or []
 
         if not uploaded_files:
             return Response({'detail': 'No file, folder, or Google Drive source provided for preview.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -708,6 +737,9 @@ class ImportPreviewView(APIView):
             for f_obj, rel_path in zip(uploaded_files, relative_paths):
                 clean_path = rel_path.replace('\\', '/').strip('/')
                 parts = clean_path.split('/')
+                # Skip temporary files
+                if parts[-1].startswith('~$') or parts[-1].upper().endswith('.TMP') or parts[-1].lower() in ('desktop.ini', 'thumbs.db', '.ds_store'):
+                    continue
                 if len(parts) > 1:
                     path_acc = ""
                     for p in parts[:-1]:
@@ -733,7 +765,7 @@ class ImportPreviewView(APIView):
                                 continue
                             
                             parts = [p for p in norm_path.split("/") if p and p != "."]
-                            if not parts:
+                            if not parts or parts[0] == '__MACOSX' or parts[-1].startswith('._') or parts[-1].lower() in ('thumbs.db', 'desktop.ini', '.ds_store'):
                                 continue
 
                             if info.is_dir():
@@ -782,7 +814,11 @@ class ImportExecuteView(APIView):
         source_type = request.data.get('source_type')
         source_drive_folder_id = request.data.get('source_drive_folder_id')
         uploaded_files = request.FILES.getlist('files') or request.FILES.getlist('file')
-        relative_paths = request.POST.getlist('relative_paths')
+        relative_paths = (
+            request.data.getlist('relative_paths')
+            if hasattr(request.data, 'getlist')
+            else None
+        ) or request.POST.getlist('relative_paths') or []
         module_id = request.data.get('module_id')
         parent_folder_id = request.data.get('parent_folder_id') or request.data.get('parent_id') or request.data.get('target_folder_id')
         duplicate_file_strategy = request.data.get('duplicate_file_strategy', 'create_copy')  # 'skip', 'replace', 'create_copy'
@@ -1182,8 +1218,7 @@ class ImportExecuteView(APIView):
                             web_view_link=drive_result.get('webViewLink'),
                             web_content_link=drive_result.get('webContentLink')
                         )
-                        if needs_local:
-                            new_file.file_field.save(filename, ContentFile(f_content), save=False)
+                        new_file.file_field.save(filename, ContentFile(f_content), save=False)
                         new_file.save()
                         successful_files.append(filename)
                     except Exception as file_err:
@@ -1213,7 +1248,9 @@ class ImportExecuteView(APIView):
                     folder_map = {}
 
                     for root, dirs, files in os.walk(temp_dir):
-                        rel_root = os.path.relpath(root, temp_dir)
+                        # Filter out OS junk directories in place
+                        dirs[:] = [d for d in dirs if d not in ('__MACOSX', '.git', '.svn')]
+                        rel_root = os.path.relpath(root, temp_dir).replace("\\", "/")
                         if rel_root == '.':
                             rel_root = ""
 
@@ -1221,13 +1258,13 @@ class ImportExecuteView(APIView):
                         current_drive_parent = destination_drive_parent_id
 
                         if rel_root:
-                            parent_rel = os.path.dirname(rel_root)
+                            parent_rel = posixpath.dirname(rel_root)
                             if parent_rel in folder_map:
                                 current_parent_folder, current_drive_parent = folder_map[parent_rel]
 
                         for d_name in dirs:
                             clean_dir_name = sanitize_filename(d_name)
-                            rel_dir_path = os.path.join(rel_root, d_name) if rel_root else d_name
+                            rel_dir_path = f"{rel_root}/{d_name}" if rel_root else d_name
 
                             existing_folder = Folder.objects.filter(
                                 name=clean_dir_name,
@@ -1269,6 +1306,8 @@ class ImportExecuteView(APIView):
 
                         for f_name in files:
                             clean_f_name = sanitize_filename(f_name)
+                            if clean_f_name.startswith('~$') or clean_f_name.upper().endswith('.TMP') or clean_f_name.lower() in ('thumbs.db', 'desktop.ini', '.ds_store'):
+                                continue
                             file_full_path = os.path.join(root, f_name)
 
                             file_parent_folder = current_parent_folder
@@ -1317,7 +1356,7 @@ class ImportExecuteView(APIView):
                                 drive_result = drive_service.upload_file(
                                     file_content=f_content,
                                     filename=final_file_name,
-                                    mime_type=None,
+                                    mime_type=mimetypes.guess_type(final_file_name)[0] or 'application/octet-stream',
                                     parent_id=file_drive_parent
                                 )
 
@@ -1333,8 +1372,7 @@ class ImportExecuteView(APIView):
                                     existing_file.file_size = len(f_content)
                                     existing_file.web_view_link = drive_result.get('webViewLink')
                                     existing_file.web_content_link = drive_result.get('webContentLink')
-                                    if not existing_file.google_file_id or str(existing_file.google_file_id).startswith('drive_file_'):
-                                        existing_file.file_field.save(final_file_name, ContentFile(f_content), save=False)
+                                    existing_file.file_field.save(final_file_name, ContentFile(f_content), save=False)
                                     existing_file.save()
                                     successful_files.append(final_file_name)
                                 else:
@@ -1351,8 +1389,7 @@ class ImportExecuteView(APIView):
                                         web_view_link=drive_result.get('webViewLink'),
                                         web_content_link=drive_result.get('webContentLink')
                                     )
-                                    if not drive_id or str(drive_id).startswith('drive_file_'):
-                                        new_file.file_field.save(final_file_name, ContentFile(f_content), save=False)
+                                    new_file.file_field.save(final_file_name, ContentFile(f_content), save=False)
                                     new_file.save()
                                     successful_files.append(final_file_name)
 
@@ -1363,34 +1400,79 @@ class ImportExecuteView(APIView):
                 else:
                     for uploaded_file in uploaded_files:
                         clean_f_name = sanitize_filename(uploaded_file.name)
+                        if clean_f_name.startswith('~$') or clean_f_name.upper().endswith('.TMP') or clean_f_name.lower() in ('thumbs.db', 'desktop.ini', '.ds_store'):
+                            continue
+
                         target_folder = base_parent_folder
+                        if not target_folder:
+                            target_folder = Folder.objects.filter(
+                                name=mod_name, parent=None, is_deleted=False
+                            ).first()
+                            if not target_folder:
+                                target_folder = Folder.objects.create(
+                                    name=mod_name,
+                                    parent=None,
+                                    module_type=target_module_type,
+                                    custom_page=target_custom_page,
+                                    created_by=user,
+                                    status='Active'
+                                )
+
+                        existing_file = File.objects.filter(
+                            name=clean_f_name,
+                            folder=target_folder,
+                            is_deleted=False
+                        ).first()
+
+                        if existing_file and duplicate_file_strategy == 'skip':
+                            continue
+
+                        final_file_name = clean_f_name
+                        if existing_file and duplicate_file_strategy == 'create_copy':
+                            base_n, ext_n = os.path.splitext(clean_f_name)
+                            final_file_name = f"{base_n} (copy){ext_n}"
                         
                         f_content = uploaded_file.read()
 
                         drive_result = drive_service.upload_file(
                             file_content=f_content,
-                            filename=clean_f_name,
+                            filename=final_file_name,
                             mime_type=uploaded_file.content_type,
                             parent_id=target_folder.google_folder_id if target_folder else destination_drive_parent_id
                         ) or {}
 
-                        drive_id = drive_result.get('id')
-                        new_file = File(
-                            name=clean_f_name,
-                            size=len(f_content),
-                            file_size=len(f_content),
-                            file_type=os.path.splitext(clean_f_name)[1].lstrip('.').upper() or 'FILE',
-                            mime_type=drive_result.get('mimeType', uploaded_file.content_type),
-                            folder=target_folder,
-                            uploaded_by=user,
-                            google_file_id=drive_id,
-                            web_view_link=drive_result.get('webViewLink'),
-                            web_content_link=drive_result.get('webContentLink')
-                        )
-                        if not drive_id or str(drive_id).startswith('drive_file_'):
-                            new_file.file_field.save(clean_f_name, ContentFile(f_content), save=False)
-                        new_file.save()
-                        successful_files.append(clean_f_name)
+                        if existing_file and duplicate_file_strategy == 'replace':
+                            if existing_file.google_file_id:
+                                try:
+                                    drive_service.delete_file(existing_file.google_file_id)
+                                except Exception:
+                                    pass
+                            existing_file.name = final_file_name
+                            existing_file.google_file_id = drive_result.get('id')
+                            existing_file.size = len(f_content)
+                            existing_file.file_size = len(f_content)
+                            existing_file.web_view_link = drive_result.get('webViewLink')
+                            existing_file.web_content_link = drive_result.get('webContentLink')
+                            existing_file.file_field.save(final_file_name, ContentFile(f_content), save=False)
+                            existing_file.save()
+                            successful_files.append(final_file_name)
+                        else:
+                            drive_id = drive_result.get('id')
+                            new_file = File(
+                                name=final_file_name,
+                                size=len(f_content),
+                                file_size=len(f_content),
+                                file_type=os.path.splitext(final_file_name)[1].lstrip('.').upper() or 'FILE',
+                                mime_type=drive_result.get('mimeType', uploaded_file.content_type),
+                                folder=target_folder,
+                                uploaded_by=user,
+                                google_file_id=drive_id,
+                                web_view_link=drive_result.get('webViewLink'),
+                                web_content_link=drive_result.get('webContentLink')
+                            )
+                            new_file.file_field.save(final_file_name, ContentFile(f_content), save=False)
+                            new_file.save()
+                            successful_files.append(final_file_name)
 
         except Exception as e:
             logger.error(f"Import process error: {e}")

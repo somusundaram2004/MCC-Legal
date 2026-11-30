@@ -652,12 +652,15 @@ def create_folder(name, parent_id=None):
         import uuid
         return f"drive_folder_{uuid.uuid4().hex[:12]}"
 
-def upload_file(file_content, filename, mime_type, parent_id=None):
+def upload_file(file_content, filename, mime_type=None, parent_id=None):
     """
     Uploads a file to Google Drive.
     Returns a dictionary of metadata (id, name, mimeType, size, webViewLink, webContentLink).
     Gracefully handles Google Drive quota errors (e.g., Service Account quota limits on personal drives).
     """
+    import mimetypes
+    if not mime_type:
+        mime_type = mimetypes.guess_type(filename)[0] or 'application/octet-stream'
     target_parent = parent_id
     if not target_parent:
         target_parent = get_root_folder_id()

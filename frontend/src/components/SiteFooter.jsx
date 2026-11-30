@@ -9,22 +9,22 @@ import { useNavigate } from 'react-router-dom';
 const COL_1_LINKS = [
   { label: 'Site map', path: '/system-map' },
   { label: 'Forms & Templates', path: '/templates' },
-  { label: 'Help videos', path: '/system-map' },
-  { label: 'Manuals', path: '#references' },
+  { label: 'Knowledge base', path: '/system-map' },
+  { label: 'Manuals & Policies', path: '/custom-page/policy' },
 ];
 
 const COL_2_LINKS = [
-  { label: 'Disclaimer', path: '#' },
-  { label: 'Knowledge base', path: '/system-map' },
-  { label: 'Brochures', path: '#' },
-  { label: 'Newsletter', path: '#' },
+  { label: 'MOU Repositories', path: '/explorer' },
+  { label: 'Court Cases', path: '/custom-page/court-cases' },
+  { label: 'Complaint & Enquiries', path: '/custom-page/complaint-issues-enquirys' },
+  { label: 'Loss Records', path: '/custom-page/loss' },
 ];
 
 const COL_3_LINKS = [
-  { label: 'Privacy Policy', path: '#' },
-  { label: 'Terms and Conditions', path: '#' },
-  { label: 'Accessibility Statement', path: '#' },
-  { label: 'Screen Reader Access', path: '#' },
+  { label: 'Shared Files', path: '/shared' },
+  { label: 'Departments', path: '/departments' },
+  { label: 'Notifications', path: '/notifications' },
+  { label: 'Official MCC Portal', path: 'https://mcc.edu.in' },
 ];
 
 export default function SiteFooter() {
@@ -32,7 +32,9 @@ export default function SiteFooter() {
 
   const handleLinkClick = (path, e) => {
     e.preventDefault();
-    if (path.startsWith('#')) {
+    if (path.startsWith('http://') || path.startsWith('https://')) {
+      window.open(path, '_blank', 'noopener,noreferrer');
+    } else if (path.startsWith('#')) {
       const el = document.querySelector(path);
       if (el) el.scrollIntoView({ behavior: 'smooth' });
     } else if (path !== '#') {
@@ -110,16 +112,27 @@ export default function SiteFooter() {
 
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.2 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2, color: 'rgba(255, 255, 255, 0.85)', fontSize: '0.84rem' }}>
-                <LocationOnIcon sx={{ fontSize: 18, color: 'var(--legal-gold, #d4a82f)' }} />
-                <span>Tambaram, Chennai, Tamil Nadu 600059, India</span>
+                <LocationOnIcon sx={{ fontSize: 18, color: 'var(--legal-gold, #d4a82f)', flexShrink: 0 }} />
+                <span>Tambaram, Chennai – 600 059, Tamil Nadu, India</span>
               </Box>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2, color: 'rgba(255, 255, 255, 0.85)', fontSize: '0.84rem' }}>
-                <EmailIcon sx={{ fontSize: 18, color: 'var(--legal-gold, #d4a82f)' }} />
-                <span>legal.mou@mcc.edu.in</span>
+                <PhoneIcon sx={{ fontSize: 18, color: 'var(--legal-gold, #d4a82f)', flexShrink: 0 }} />
+                <span>044-22390675 / 22396772</span>
               </Box>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2, color: 'rgba(255, 255, 255, 0.85)', fontSize: '0.84rem' }}>
-                <PhoneIcon sx={{ fontSize: 18, color: 'var(--legal-gold, #d4a82f)' }} />
-                <span>+91 44 2239 0675 / 6773</span>
+                <EmailIcon sx={{ fontSize: 18, color: 'var(--legal-gold, #d4a82f)', flexShrink: 0 }} />
+                <Box
+                  component="a"
+                  href="mailto:principal@mcc.edu.in"
+                  sx={{
+                    color: 'rgba(255, 255, 255, 0.85)',
+                    textDecoration: 'none',
+                    transition: 'color 0.2s ease',
+                    '&:hover': { color: 'var(--legal-gold, #d4a82f)', textDecoration: 'underline' },
+                  }}
+                >
+                  principal@mcc.edu.in
+                </Box>
               </Box>
             </Box>
           </Grid>
