@@ -1,5 +1,5 @@
-import React, { lazy, Suspense, useState, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import React, { lazy, Suspense, useState, useEffect, useLayoutEffect } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeModeProvider } from './context/ThemeContext';
 import { SiteTimeProvider } from './context/SiteTimeContext';
@@ -73,11 +73,47 @@ const DynamicGoogleOAuthProvider = ({ children }) => {
   );
 };
 
+/**
+ * Reset window scroll position to top on route navigation, or scroll to hash anchor if present.
+ */
+function ScrollToTop() {
+  const { pathname, search, hash } = useLocation();
+
+  useLayoutEffect(() => {
+    if (hash) {
+      let attempts = 0;
+      let timerId = null;
+      const tryScrollToHash = () => {
+        const el = document.querySelector(hash);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
+        attempts += 1;
+        if (attempts < 10) {
+          timerId = setTimeout(tryScrollToHash, 80);
+        }
+      };
+      tryScrollToHash();
+      return () => {
+        if (timerId) clearTimeout(timerId);
+      };
+    }
+
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [pathname, search, hash]);
+
+  return null;
+}
+
 function App() {
   return (
     <>
       <Toaster position="top-center" reverseOrder={false} />
       <Router>
+        <ScrollToTop />
         <SiteCustomizationProvider>
           <ThemeModeProvider>
             <SiteTimeProvider>
